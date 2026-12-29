@@ -1,0 +1,14 @@
+{
+  "name": "ai-agent",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix frontEnd ci && npm --prefix frontEnd run build",
+    "check": "node --check worker/index.mjs && node --check shared/openai.mjs && node --check backEnd/server.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.92.0"
+  }
+}

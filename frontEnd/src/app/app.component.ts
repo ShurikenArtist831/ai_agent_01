@@ -15,7 +15,7 @@ type Provider = 'ollama' | 'openai';
             <button type="button" [class.selected]="provider === 'ollama'" (click)="selectProvider('ollama')">本地千问</button>
             <button type="button" [class.selected]="provider === 'openai'" (click)="selectProvider('openai')">GPT</button>
           </div>
-          <span class="status" [class.online]="activeAvailable" [class.offline]="!activeAvailable"><i></i>{{ statusText }}</span>
+          <span class="status" [class.online]="activeAvailable" [class.offline]="deploymentLoaded && !activeAvailable"><i></i>{{ statusText }}</span>
           <button class="new-button" type="button" (click)="newChat()">新建对话</button>
         </div>
       </header>
@@ -60,6 +60,7 @@ export class AppComponent {
   openaiConfigured = false;
   openaiModel = 'gpt-6-luna';
   statusText = '正在检查…';
+  deploymentLoaded = false;
   composing = false;
   private controller?: AbortController;
 
@@ -208,9 +209,11 @@ export class AppComponent {
     try {
       const response = await fetch('/api/status', { cache: 'no-store' });
       const data = await response.json();
+      if (!this.deploymentLoaded && data.deployment === 'cloud') this.provider = 'openai';
       this.localAvailable = Boolean(response.ok && (data.providers?.ollama?.available ?? data.available));
       this.openaiConfigured = Boolean(response.ok && data.providers?.openai?.configured);
       this.openaiModel = data.providers?.openai?.model || 'gpt-6-luna';
+      this.deploymentLoaded = true;
       this.updateStatusText();
       this.changeDetector.markForCheck();
     } catch {

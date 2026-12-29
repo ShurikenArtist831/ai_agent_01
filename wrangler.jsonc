@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-agent",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-29",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./frontEnd/dist/local-chat/browser",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  }
+}

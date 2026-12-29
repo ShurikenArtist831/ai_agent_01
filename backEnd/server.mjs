@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openAiRequestBody, readOpenAiEvents } from '../shared/openai.mjs';
 
 const HOST = '127.0.0.1';
 const PORT = 8765;
@@ -111,14 +112,7 @@ async function chat(req, res) {
           'content-type': 'application/json',
           authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({
-          model: OPENAI_MODEL,
-          input: body.messages,
-          stream: true,
-          store: false,
-          reasoning: { effort: 'none' },
-          max_output_tokens: 2048,
-        }),
+        body: JSON.stringify(openAiRequestBody(OPENAI_MODEL, body.messages)),
       });
     } else {
       upstream = await fetch(`${OLLAMA}/api/chat`, {
@@ -153,9 +147,8 @@ async function chat(req, res) {
   });
   try {
     if (upstream.body) {
-      const reader = upstream.body.getReader();
-      if (provider === 'ollama') await relayOllama(reader, res, () => clientGone);
-      else await relayOpenAI(reader, res, () => clientGone);
+      if (provider === 'ollama') await relayOllama(upstream.body.getReader(), res, () => clientGone);
+      else await relayOpenAI(upstream.body, res, () => clientGone);
     }
   } catch (error) {
     if (!clientGone && !res.destroyed) writeNdjson(res, { error: provider === 'openai' ? 'OpenAI 流式响应中断，请重试。' : '本地模型流式响应中断，请重试。' });
@@ -177,49 +170,13 @@ async function relayOllama(reader, res, isClientGone) {
   }
 }
 
-async function relayOpenAI(reader, res, isClientGone) {
-  const decoder = new TextDecoder();
-  let pending = '';
-  let finished = false;
-  const handleEvent = (block) => {
-    const data = block.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
-    if (!data || data === '[DONE]') return;
-    let event;
-    try { event = JSON.parse(data); } catch { return; }
-    switch (event.type) {
-      case 'response.output_text.delta':
-        if (typeof event.delta === 'string' && !isClientGone()) writeNdjson(res, { message: { content: event.delta } });
-        break;
-      case 'response.completed':
-        finished = true;
-        writeNdjson(res, { done: true });
-        break;
-      case 'response.incomplete':
-        finished = true;
-        writeNdjson(res, { error: 'OpenAI 响应未能完整生成，请重试或缩短输入。', done: true });
-        break;
-      case 'response.failed':
-      case 'error':
-        finished = true;
-        writeNdjson(res, { error: 'OpenAI 生成失败，请检查配置后重试。', done: true });
-        break;
-    }
-  };
-  while (true) {
-    const { done, value } = await reader.read();
-    pending += decoder.decode(value || new Uint8Array(), { stream: !done });
-    let match;
-    while ((match = /\r?\n\r?\n/.exec(pending)) !== null) {
-      const boundary = match.index;
-      const block = pending.slice(0, boundary);
-      pending = pending.slice(boundary + match[0].length);
-      handleEvent(block);
-    }
-    if (done) break;
+async function relayOpenAI(stream, res, isClientGone) {
+  for await (const event of readOpenAiEvents(stream)) {
     if (isClientGone()) return;
+    if (event.kind === 'delta') writeNdjson(res, { message: { content: event.text } });
+    else if (event.kind === 'error') writeNdjson(res, { error: event.message, done: true });
+    else if (event.kind === 'done') writeNdjson(res, { done: true });
   }
-  if (pending.trim()) handleEvent(pending);
-  if (!finished && !isClientGone()) writeNdjson(res, { error: 'OpenAI 流式响应意外结束，请重试。' });
 }
 
 const server = createServer(async (req, res) => {

@@ -1,6 +1,8 @@
 /frontEnd/node_modules/
 /frontEnd/dist/
 /frontEnd/.angular/
+/node_modules/
+/.wrangler/
 
 # Local credentials and configuration
 .env
