@@ -8,7 +8,7 @@
 - Deploy command：`npx wrangler deploy`
 - Node.js build environment：`24.22.1`（可设为 non-secret build variable `NODE_VERSION=24.22.1`）
 - Preview URLs：关闭（也由 `wrangler.jsonc` 中的 `preview_urls: false` 关闭）
-- Production environment：使用 `ai-agent` 的 `workers.dev` 地址
+- Production environment：使用 `ai-agent-01` 的 `workers.dev` 地址
 
 根目录 `npm ci` 安装锁定的 Wrangler。Wrangler 读取 `wrangler.jsonc` 的 `build.command`，在部署或 dry-run 检查 assets 目录前执行 `npm run build`；该脚本再运行 `npm --prefix frontEnd ci` 和 `npm --prefix frontEnd run build`，生成 Angular assets。`build.watch_dir` 只监听 Worker、共享模块和前端源码，不监听 `dist` 输出，避免 dev 构建循环。
 
