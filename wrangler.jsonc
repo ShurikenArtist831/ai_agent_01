@@ -5,6 +5,10 @@
   "compatibility_date": "2026-12-29",
   "workers_dev": true,
   "preview_urls": false,
+  "build": {
+    "command": "npm run build",
+    "watch_dir": ["./worker", "./shared", "./backEnd", "./frontEnd/src"]
+  },
   "assets": {
     "directory": "./frontEnd/dist/local-chat/browser",
     "binding": "ASSETS",
