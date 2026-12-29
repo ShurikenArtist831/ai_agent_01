@@ -16,7 +16,7 @@
 
 在 Cloudflare Worker 的 production secrets 中设置：
 
-- `APP_ACCESS_PASSWORD`：至少 24 个字符的高熵随机密码。整个 Worker（页面、资源和 API）使用 HTTP Basic 保护，用户名固定为 `chat`。浏览器会弹出登录框。
+- `APP_ACCESS_PASSWORD`：去除首尾空格后至少 5 个字符。整个 Worker（页面、资源和 API）使用 HTTP Basic 保护，用户名固定为 `chat`。浏览器会弹出登录框。
 - `OPENAI_API_KEY`：仅用于 GPT 请求。未设置时 Worker 不会请求 OpenAI。
 
 可选的非 secret Worker variable：

@@ -35,7 +35,7 @@ async function sameSecret(candidate, expected) {
 
 async function authorized(request, env) {
   const password = env.APP_ACCESS_PASSWORD;
-  if (!password || password.trim().length < 24) return json({ error: 'Worker access is not configured. Set a strong APP_ACCESS_PASSWORD secret.' }, 503);
+  if (!password || password.trim().length < 5) return json({ error: 'Worker access is not configured. Set an APP_ACCESS_PASSWORD secret with at least 5 characters.' }, 503);
   const header = request.headers.get('authorization') || '';
   if (!header.startsWith('Basic ')) return challenge();
   try {
