@@ -4,12 +4,12 @@ interface ChatMessage { role: 'user' | 'assistant'; content: string; }
 type Provider = 'ollama' | 'openai';
 
 @Component({
-  selector: 'muy-root',
+  selector: 'app-root',
   standalone: true,
   template: `
     <main class="page">
       <header class="topbar">
-        <div class="heading"><span class="mark" aria-hidden="true">木</span><div><h1>本地千问 / GPT</h1><p>{{ provider === 'ollama' ? 'Ollama · qwen3:4b' : 'OpenAI · ' + openaiModel }}</p></div></div>
+        <div class="heading"><h1>聊天</h1><p>{{ provider === 'ollama' ? 'Ollama · qwen3:4b' : 'OpenAI · ' + openaiModel }}</p></div>
         <div class="actions">
           <div class="mode-switch" role="group" aria-label="选择聊天模式">
             <button type="button" [class.selected]="provider === 'ollama'" (click)="selectProvider('ollama')">本地千问</button>
@@ -22,7 +22,7 @@ type Provider = 'ollama' | 'openai';
 
       <section class="chat" #chat aria-label="聊天消息">
         @if (messages.length === 0) {
-          <div class="empty"><div class="empty-mark">木</div><h2>有什么可以帮你？</h2><p>消息仅在当前页面保留，刷新后会清空。</p></div>
+          <div class="empty"><h2>有什么想聊的？</h2><p>对话仅在当前页面保留，刷新后会清空。</p></div>
         } @else {
           <div class="messages">
             @for (message of messages; track $index) {
@@ -57,6 +57,8 @@ export class AppComponent {
   draft = '';
   busy = false;
   localAvailable = false;
+  localTransport: 'local' | 'vpc-service' = 'local';
+  localBridgeConfigured = false;
   openaiConfigured = false;
   openaiModel = 'gpt-6-luna';
   statusText = '正在检查…';
@@ -211,6 +213,8 @@ export class AppComponent {
       const data = await response.json();
       if (!this.deploymentLoaded && data.deployment === 'cloud') this.provider = 'openai';
       this.localAvailable = Boolean(response.ok && (data.providers?.ollama?.available ?? data.available));
+      this.localTransport = data.providers?.ollama?.transport === 'vpc-service' ? 'vpc-service' : 'local';
+      this.localBridgeConfigured = Boolean(data.providers?.ollama?.bridge_configured);
       this.openaiConfigured = Boolean(response.ok && data.providers?.openai?.configured);
       this.openaiModel = data.providers?.openai?.model || 'gpt-6-luna';
       this.deploymentLoaded = true;
@@ -218,6 +222,8 @@ export class AppComponent {
       this.changeDetector.markForCheck();
     } catch {
       this.localAvailable = false;
+      this.localTransport = 'local';
+      this.localBridgeConfigured = false;
       this.openaiConfigured = false;
       this.updateStatusText();
       this.changeDetector.markForCheck();
@@ -225,7 +231,10 @@ export class AppComponent {
   }
 
   private updateStatusText(): void {
-    if (this.provider === 'ollama') this.statusText = this.localAvailable ? '本地模型在线' : '本地模型未连接';
+    if (this.provider === 'ollama' && this.localTransport === 'vpc-service') {
+      this.statusText = !this.localBridgeConfigured ? '家中连接未配置' : this.localAvailable ? '家中本地千问在线' : '家中本地千问离线';
+    }
+    else if (this.provider === 'ollama') this.statusText = this.localAvailable ? '本地模型在线' : '本地模型未连接';
     else this.statusText = this.openaiConfigured ? '已配置 · 将发送至 OpenAI' : '需配置 API key';
   }
 
