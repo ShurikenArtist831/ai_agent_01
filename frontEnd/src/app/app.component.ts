@@ -1,7 +1,6 @@
 import { ChangeDetectorRef, Component, ElementRef, ViewChild } from '@angular/core';
 
 interface ChatMessage { role: 'user' | 'assistant'; content: string; }
-type Provider = 'ollama' | 'openai';
 
 @Component({
   selector: 'app-root',
@@ -9,13 +8,9 @@ type Provider = 'ollama' | 'openai';
   template: `
     <main class="page">
       <header class="topbar">
-        <div class="heading"><h1>聊天</h1><p>{{ provider === 'ollama' ? 'Ollama · qwen3:4b' : 'OpenAI · ' + openaiModel }}</p></div>
+        <div class="heading"><h1>聊天</h1><p>本地千问 · qwen3:4b</p></div>
         <div class="actions">
-          <div class="mode-switch" role="group" aria-label="选择聊天模式">
-            <button type="button" [class.selected]="provider === 'ollama'" (click)="selectProvider('ollama')">本地千问</button>
-            <button type="button" [class.selected]="provider === 'openai'" (click)="selectProvider('openai')">GPT</button>
-          </div>
-          <span class="status" [class.online]="activeAvailable" [class.offline]="deploymentLoaded && !activeAvailable"><i></i>{{ statusText }}</span>
+          <span class="status" [class.online]="localAvailable" [class.offline]="deploymentLoaded && !localAvailable"><i></i>{{ statusText }}</span>
           <button class="new-button" type="button" (click)="newChat()">新建对话</button>
         </div>
       </header>
@@ -27,7 +22,7 @@ type Provider = 'ollama' | 'openai';
           <div class="messages">
             @for (message of messages; track $index) {
               <article class="message" [class.user]="message.role === 'user'" [class.assistant]="message.role === 'assistant'">
-                <div class="role-label">{{ message.role === 'user' ? '你' : assistantName }}</div>
+                <div class="role-label">{{ message.role === 'user' ? '你' : 'Qwen' }}</div>
                 <div class="content">{{ message.content }}@if (busy && $last && message.role === 'assistant') {<span class="cursor"></span>}</div>
               </article>
             }
@@ -43,7 +38,7 @@ type Provider = 'ollama' | 'openai';
             @else {<button class="send" type="submit" [disabled]="!draft.trim()">发送 <span>↑</span></button>}
           </div>
         </form>
-        <p class="footnote">{{ provider === 'openai' ? 'GPT 模式会将此对话发送至 OpenAI。' : '本地模型生成的内容可能有误，请自行核对重要信息。' }}</p>
+        <p class="footnote">本地模型生成的内容可能有误，请自行核对重要信息。</p>
       </footer>
     </main>
   `,
@@ -52,23 +47,16 @@ type Provider = 'ollama' | 'openai';
 export class AppComponent {
   @ViewChild('chat') private chatElement?: ElementRef<HTMLElement>;
   @ViewChild('input') private inputElement?: ElementRef<HTMLTextAreaElement>;
-  provider: Provider = 'ollama';
-  readonly histories: Record<Provider, ChatMessage[]> = { ollama: [], openai: [] };
+  messages: ChatMessage[] = [];
   draft = '';
   busy = false;
   localAvailable = false;
   localTransport: 'local' | 'vpc-service' = 'local';
   localBridgeConfigured = false;
-  openaiConfigured = false;
-  openaiModel = 'gpt-6-luna';
   statusText = '正在检查…';
   deploymentLoaded = false;
   composing = false;
   private controller?: AbortController;
-
-  get messages(): ChatMessage[] { return this.histories[this.provider]; }
-  get activeAvailable(): boolean { return this.provider === 'ollama' ? this.localAvailable : this.openaiConfigured; }
-  get assistantName(): string { return this.provider === 'ollama' ? 'Qwen' : 'GPT'; }
 
   constructor(private readonly changeDetector: ChangeDetectorRef) {
     void this.refreshStatus();
@@ -79,20 +67,8 @@ export class AppComponent {
     this.controller?.abort();
     this.controller = undefined;
     this.busy = false;
-    this.histories[this.provider] = [];
+    this.messages = [];
     this.draft = '';
-    this.changeDetector.markForCheck();
-    queueMicrotask(() => this.inputElement?.nativeElement.focus());
-  }
-
-  selectProvider(provider: Provider): void {
-    if (provider === this.provider) return;
-    this.controller?.abort();
-    this.controller = undefined;
-    this.busy = false;
-    this.provider = provider;
-    this.draft = '';
-    this.updateStatusText();
     this.changeDetector.markForCheck();
     queueMicrotask(() => this.inputElement?.nativeElement.focus());
   }
@@ -122,15 +98,13 @@ export class AppComponent {
   private async send(): Promise<void> {
     const content = this.draft.trim();
     if (!content || this.busy) return;
-    const provider = this.provider;
-    this.histories[provider] = [...this.messages, { role: 'user', content }, { role: 'assistant', content: '' }];
+    const assistant: ChatMessage = { role: 'assistant', content: '' };
+    this.messages = [...this.messages, { role: 'user', content }, assistant];
     this.draft = '';
     if (this.inputElement) {
       this.inputElement.nativeElement.value = '';
       this.inputElement.nativeElement.style.height = 'auto';
     }
-    const conversation = this.histories[provider];
-    const assistant = conversation[conversation.length - 1];
     const history = this.contextFor(this.messages.slice(0, -1));
     const controller = new AbortController();
     this.controller = controller;
@@ -141,7 +115,7 @@ export class AppComponent {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ provider, messages: history }),
+        body: JSON.stringify({ provider: 'ollama', messages: history }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -211,12 +185,9 @@ export class AppComponent {
     try {
       const response = await fetch('/api/status', { cache: 'no-store' });
       const data = await response.json();
-      if (!this.deploymentLoaded && data.deployment === 'cloud') this.provider = 'openai';
       this.localAvailable = Boolean(response.ok && (data.providers?.ollama?.available ?? data.available));
       this.localTransport = data.providers?.ollama?.transport === 'vpc-service' ? 'vpc-service' : 'local';
       this.localBridgeConfigured = Boolean(data.providers?.ollama?.bridge_configured);
-      this.openaiConfigured = Boolean(response.ok && data.providers?.openai?.configured);
-      this.openaiModel = data.providers?.openai?.model || 'gpt-6-luna';
       this.deploymentLoaded = true;
       this.updateStatusText();
       this.changeDetector.markForCheck();
@@ -224,18 +195,18 @@ export class AppComponent {
       this.localAvailable = false;
       this.localTransport = 'local';
       this.localBridgeConfigured = false;
-      this.openaiConfigured = false;
+      this.deploymentLoaded = true;
       this.updateStatusText();
       this.changeDetector.markForCheck();
     }
   }
 
   private updateStatusText(): void {
-    if (this.provider === 'ollama' && this.localTransport === 'vpc-service') {
+    if (this.localTransport === 'vpc-service') {
       this.statusText = !this.localBridgeConfigured ? '家中连接未配置' : this.localAvailable ? '家中本地千问在线' : '家中本地千问离线';
+    } else {
+      this.statusText = this.localAvailable ? '本地模型在线' : '本地模型未连接';
     }
-    else if (this.provider === 'ollama') this.statusText = this.localAvailable ? '本地模型在线' : '本地模型未连接';
-    else this.statusText = this.openaiConfigured ? '已配置 · 将发送至 OpenAI' : '需配置 API key';
   }
 
   private scrollDown(): void { requestAnimationFrame(() => { const element = this.chatElement?.nativeElement; if (element) element.scrollTop = element.scrollHeight; }); }

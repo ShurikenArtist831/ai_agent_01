@@ -50,37 +50,11 @@
   gap: 12px;
 }
 
-.mode-switch {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid #e7e7e7;
-  border-radius: 9px;
-  background: #f7f7f7;
-}
-
-.mode-switch button,
 .new-button,
 .send,
 .stop {
   font-family: inherit;
   cursor: pointer;
-}
-
-.mode-switch button {
-  border: 0;
-  border-radius: 6px;
-  padding: 6px 9px;
-  background: transparent;
-  color: #666;
-  font-size: 11px;
-}
-
-.mode-switch button.selected {
-  background: #fff;
-  color: #222;
-  box-shadow: 0 1px 2px #00000012;
 }
 
 .status {
@@ -282,7 +256,6 @@ textarea::placeholder { color: #9b9b9b; }
   }
   .heading { flex: 1 1 100%; justify-content: space-between; }
   .actions { width: 100%; justify-content: space-between; gap: 7px; }
-  .mode-switch button { padding: 6px 8px; font-size: 10px; }
   .status { font-size: 9px; }
   .new-button { padding: 6px 8px; font-size: 10px; }
   .chat { padding: 20px 16px 10px; }
