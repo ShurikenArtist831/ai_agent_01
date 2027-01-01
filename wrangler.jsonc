@@ -5,6 +5,12 @@
   "compatibility_date": "2026-12-29",
   "workers_dev": true,
   "preview_urls": false,
+  "vpc_services": [
+    {
+      "binding": "LOCAL_QWEN",
+      "service_id": "01a2d061-6e5b-7da2-bef7-4b74c361d8d4"
+    }
+  ],
   "build": {
     "command": "npm run build",
     "watch_dir": ["./worker", "./shared", "./backEnd", "./frontEnd/src"]

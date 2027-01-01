@@ -80,6 +80,50 @@ function validMessages(value) {
 
 function ndjson(value) { return new TextEncoder().encode(`${JSON.stringify(value)}\n`); }
 
+async function localQwenStatus(env) {
+  const token = env.LOCAL_QWEN_BRIDGE_TOKEN?.trim() || '';
+  if (!env.LOCAL_QWEN || token.length < 32) return { available: false, model: 'qwen3:4b', transport: 'vpc-service', bridge_configured: false };
+  try {
+    const response = await env.LOCAL_QWEN.fetch('http://127.0.0.1:8766/api/status', {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!response.ok) return { available: false, model: 'qwen3:4b', transport: 'vpc-service', bridge_configured: true };
+    const result = await response.json();
+    return { available: Boolean(result.available), model: result.model || 'qwen3:4b', transport: 'vpc-service', bridge_configured: true };
+  } catch {
+    return { available: false, model: 'qwen3:4b', transport: 'vpc-service', bridge_configured: true };
+  }
+}
+
+async function forwardLocalQwen(request, env, messages) {
+  const token = env.LOCAL_QWEN_BRIDGE_TOKEN?.trim() || '';
+  if (!env.LOCAL_QWEN || token.length < 32) return json({ error: '家中本地千问连接未配置或当前离线。' }, 503);
+  let upstream;
+  try {
+    upstream = await env.LOCAL_QWEN.fetch('http://127.0.0.1:8766/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/x-ndjson', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ provider: 'ollama', messages }),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(125_000)]),
+    });
+  } catch {
+    return request.signal.aborted ? new Response(null, { status: 499 }) : json({ error: '家中本地千问连接离线或不可达。' }, 503);
+  }
+  if (!upstream.ok || !upstream.body) {
+    await upstream.body?.cancel().catch(() => {});
+    return json({ error: '家中本地千问连接离线或请求失败。' }, 503);
+  }
+  return new Response(upstream.body, {
+    status: 200,
+    headers: {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
 async function chat(request, env) {
   if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
     return json({ error: '请求必须使用 application/json。' }, 415);
@@ -89,7 +133,8 @@ async function chat(request, env) {
   catch (error) { return json({ error: error.message }, error.status || 400); }
   if (!validMessages(body?.messages)) return json({ error: `messages 需包含 1–${MAX_MESSAGES} 条有效消息，每条不超过 ${MAX_CONTENT} 个字符` }, 400);
   const provider = body.provider ?? 'openai';
-  if (provider !== 'openai') return json({ error: '云端 Worker 仅支持 GPT 模式；本地千问需要在本机运行。' }, 503);
+  if (provider === 'ollama') return forwardLocalQwen(request, env, body.messages);
+  if (provider !== 'openai') return json({ error: 'provider 仅支持 ollama 或 openai。' }, 400);
 
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) return json({ error: 'GPT 服务尚未配置。请在 Worker secrets 中设置 OPENAI_API_KEY。' }, 503);
@@ -159,12 +204,13 @@ export default {
     if (url.pathname === '/api/status' && request.method === 'GET') {
       const model = env.OPENAI_MODEL?.trim() || DEFAULT_MODEL;
       const configured = Boolean(env.OPENAI_API_KEY?.trim());
+      const localQwen = await localQwenStatus(env);
       return json({
         deployment: 'cloud',
-        available: false,
-        model: 'qwen3:4b',
+        available: localQwen.available,
+        model: localQwen.model,
         providers: {
-          ollama: { available: false, model: 'qwen3:4b' },
+          ollama: localQwen,
           openai: { configured, model },
         },
       });
